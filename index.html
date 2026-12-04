@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mô phỏng Áp suất - Vật lý 8</title>
+<style>
+  :root {
+    --primary: #1565c0;
+    --primary-dark: #0d47a1;
+    --primary-light: #42a5f5;
+    --accent: #ff6f00;
+    --accent-light: #ffa726;
+    --success: #2e7d32;
+    --danger: #c62828;
+    --bg: #eef4fb;
+    --card: #ffffff;
+    --text: #1a237e;
+    --text-light: #546e7a;
+    --shadow: 0 4px 20px rgba(21,101,192,0.12);
+    --shadow-lg: 0 12px 40px rgba(21,101,192,0.18);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ===== HEADER ===== */
+  header {
+    background: linear-gradient(135deg, #0d47a1 0%, #1565c0 50%, #42a5f5 100%);
+    color: #fff;
+    padding: 30px 20px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  header::before {
+    content:'';
+    position:absolute; inset:0;
+    background: radial-gradient(circle at 20% 30%, rgba(255,255,255,0.15) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.1) 0%, transparent 50%);
+  }
+  header h1 { font-size: clamp(20px,4vw,34px); margin-bottom:8px; position:relative; letter-spacing:0.5px; }
+  header p { font-size: clamp(13px,2vw,16px); opacity:0.92; position:relative; }
+  header .badge {
+    display:inline-block; background:rgba(255,255,255,0.2);
+    padding:6px 18px; border-radius:20px; font-size:13px;
+    margin-top:12px; position:relative; backdrop-filter:blur(10px);
+  }
+
+  /* ===== TABS ===== */
+  .tabs {
+    display:flex; justify-content:center; gap:10px;
+    background:var(--card); padding:15px;
+    box-shadow: var(--shadow); position:sticky; top:0; z-index:100;
+    flex-wrap:wrap;
+  }
+  .tab-btn {
+    padding:12px 26px; border:2px solid transparent;
+    background:var(--bg); border-radius:30px; cursor:pointer;
+    font-size:14px; font-weight:600; color:var(--text);
+    transition:all .3s; display:flex; align-items:center; gap:8px;
+  }
+  .tab-btn:hover { background:#e3f2fd; transform:translateY(-2px); }
+  .tab-btn.active {
+    background:linear-gradient(135deg,var(--primary),var(--primary-light));
+    color:#fff; box-shadow:0 6px 20px rgba(21,101,192,0.35);
+  }
+
+  .tab-content { display:none; padding:30px 20px; max-width:1200px; margin:0 auto; }
+  .tab-content.active { display:block; animation:fadeIn .5s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(15px);} to{opacity:1;transform:translateY(0);} }
+
+  /* ===== SIMULATION ===== */
+  .simulation { display:grid; grid-template-columns:1fr 340px; gap:25px; align-items:start; }
+  @media(max-width:900px){ .simulation{grid-template-columns:1fr;} }
+
+  .canvas-box {
+    background:var(--card); border-radius:20px; padding:20px;
+    box-shadow:var(--shadow-lg); position:relative;
+  }
+  .canvas-box h2 {
+    font-size:18px; color:var(--primary-dark); margin-bottom:15px;
+    display:flex; align-items:center; gap:8px;
+  }
+
+  .scene {
+    position:relative; height:420px;
+    background:linear-gradient(180deg,#e3f2fd 0%,#bbdefb 60%,#90caf9 100%);
+    border-radius:15px; overflow:hidden;
+  }
+
+  /* ===== BLOCK / VẬT ===== */
+  .block {
+    position:absolute; bottom:0;
+    background:linear-gradient(135deg,#8d6e63,#5d4037);
+    border-radius:6px 6px 0 0;
+    box-shadow:0 0 0 1px rgba(0,0,0,0.1);
+    transition:all .3s;
+  }
+  .block.wood { background:linear-gradient(135deg,#a1887f,#6d4c41); }
+  .block.metal { background:linear-gradient(135deg,#b0bec5,#546e7a); }
+  .block.foam { background:linear-gradient(135deg,#fff59d,#fbc02d); }
+
+  .block-label {
+    position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+    background:rgba(255,255,255,0.9); padding:2px 10px; border-radius:10px;
+    font-size:11px; font-weight:700; color:var(--primary-dark);
+    white-space:nowrap; pointer-events:none;
+  }
+
+  .ground {
+    position:absolute; bottom:0; left:0; right:0; height:8px;
+    background:linear-gradient(180deg,#6d4c41,#3e2723);
+  }
+
+  .weight-arrow {
+    position:absolute; bottom:0;
+    background:linear-gradient(180deg,#ff6f00,#e65100);
+    border-radius:3px 3px 0 0;
+  }
+
+  /* ===== CONTROLS ===== */
+  .controls {
+    display:flex; gap:10px; margin-top:18px;
+    flex-wrap:wrap; justify-content:center;
+  }
+  .ctrl-btn {
+    padding:11px 22px; border:none; border-radius:12px;
+    font-size:14px; font-weight:600; cursor:pointer;
+    transition:all .25s; display:flex; align-items:center; gap:6px;
+  }
+  .ctrl-btn.play {
+    background:linear-gradient(135deg,var(--primary),var(--primary-light));
+    color:#fff; box-shadow:0 4px 15px rgba(21,101,192,0.4);
+  }
+  .ctrl-btn.play:hover { transform:translateY(-2px); box-shadow:0 6px 20px rgba(21,101,192,0.5); }
+  .ctrl-btn.reset { background:#eceff1; color:var(--text); }
+  .ctrl-btn.reset:hover { background:#cfd8dc; }
+  .ctrl-btn:disabled { opacity:0.5; cursor:not-allowed; transform:none !important; }
+
+  /* ===== SIDE PANEL ===== */
+  .side-panel { display:flex; flex-direction:column; gap:18px; }
+  .info-card {
+    background:var(--card); border-radius:16px; padding:20px;
+    box-shadow:var(--shadow); border-left:5px solid var(--primary);
+  }
+  .info-card.orange { border-left-color:var(--accent); }
+  .info-card.green { border-left-color:var(--success); }
+  .info-card h3 {
+    font-size:15px; text-transform:uppercase; letter-spacing:.5px;
+    margin-bottom:12px; color:var(--primary-dark);
+    display:flex; align-items:center; gap:8px;
+  }
+  .info-card.orange h3 { color:var(--accent); }
+  .info-card.green h3 { color:var(--success); }
+
+  .equation {
+    background:#e3f2fd; padding:14px; border-radius:10px;
+    font-family:'Courier New',monospace; font-size:15px; font-weight:bold;
+    text-align:center; line-height:2; color:var(--primary-dark);
+    margin-bottom:10px;
+  }
+  .info-card ul { list-style:none; }
+  .info-card li {
+    padding:6px 0 6px 24px; position:relative; font-size:13.5px;
+  }
+  .info-card li::before {
+    content:'✓'; position:absolute; left:0;
+    color:var(--primary); font-weight:bold;
+  }
+
+  /* ===== SLIDERS ===== */
+  .slider-group { margin-bottom:16px; }
+  .slider-group label {
+    display:flex; justify-content:space-between; font-size:13px;
+    font-weight:600; color:var(--text); margin-bottom:6px;
+  }
+  .slider-group label span:last-child { color:var(--primary); font-weight:700; }
+  input[type=range] {
+    width:100%; height:6px; border-radius:3px;
+    background:#e0e0e0; outline:none; -webkit-appearance:none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:20px; height:20px;
+    border-radius:50%; background:var(--primary);
+    cursor:pointer; box-shadow:0 2px 6px rgba(21,101,192,0.4);
+    transition:transform .2s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform:scale(1.15); }
+
+  /* ===== RESULT DISPLAY ===== */
+  .result-box {
+    background:linear-gradient(135deg,#e3f2fd,#bbdefb);
+    border-radius:12px; padding:16px; text-align:center;
+    border:2px dashed var(--primary-light);
+  }
+  .result-box .label { font-size:13px; color:var(--text-light); }
+  .result-box .value {
+    font-size:32px; font-weight:800; color:var(--primary-dark);
+    margin:6px 0;
+  }
+  .result-box .unit { font-size:14px; color:var(--primary); }
+
+  /* ===== COMPARISON TABLE ===== */
+  .compare {
+    margin-top:30px; background:var(--card); border-radius:20px;
+    padding:25px; box-shadow:var(--shadow-lg); overflow-x:auto;
+  }
+  .compare h2 {
+    text-align:center; margin-bottom:20px;
+    color:var(--primary-dark); font-size:22px;
+  }
+  table { width:100%; border-collapse:collapse; min-width:600px; }
+  th,td {
+    padding:14px 16px; text-align:left;
+    border-bottom:1px solid #e0e0e0; font-size:14px;
+  }
+  th {
+    background:linear-gradient(135deg,var(--primary-dark),var(--primary));
+    color:#fff; font-weight:600;
+  }
+  th:first-child { border-radius:10px 0 0 0; }
+  th:last-child { border-radius:0 10px 0 0; }
+  tr:nth-child(even) { background:#fafafa; }
+  tr:hover { background:#e3f2fd; }
+  td:first-child { font-weight:600; color:var(--primary-dark); }
+
+  /* ===== QUIZ ===== */
+  .quiz-box {
+    background:var(--card); border-radius:20px; padding:30px;
+    box-shadow:var(--shadow-lg); max-width:750px; margin:0 auto;
+  }
+  .quiz-box h2 { text-align:center; color:var(--primary-dark); margin-bottom:25px; }
+  .question {
+    margin-bottom:25px; padding:20px;
+    background:var(--bg); border-radius:12px;
+  }
+  .question p { font-weight:600; margin-bottom:12px; }
+  .options { display:flex; flex-direction:column; gap:8px; }
+  .option {
+    padding:12px 16px; background:#fff;
+    border:2px solid #e0e0e0; border-radius:10px;
+    cursor:pointer; transition:all .2s; font-size:14px;
+  }
+  .option:hover { border-color:var(--primary-light); background:#e3f2fd; }
+  .option.correct { border-color:var(--success); background:#c8e6c9; font-weight:600; }
+  .option.wrong { border-color:var(--danger); background:#ffebee; }
+
+  /* ===== FOOTER ===== */
+  footer {
+    text-align:center; padding:30px 20px;
+    background:var(--primary-dark); color:rgba(255,255,255,0.85);
+    font-size:13px; margin-top:40px;
+  }
+
+  /* ===== FORMULA HIGHLIGHT ===== */
+  .formula-big {
+    background:linear-gradient(135deg,#fff8e1,#ffecb3);
+    border:2px solid var(--accent-light);
+    border-radius:15px; padding:20px; text-align:center;
+    font-size:22px; font-weight:800; color:var(--accent);
+    font-family:'Courier New',monospace;
+  }
+
+  .hint-text {
+    font-size:12px; color:var(--text-light); font-style:italic;
+    text-align:center; margin-top:8px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌊 Mô phỏng Áp suất</h1>
+  <p>Chương trình Vật lý 8 — Bài 15: Áp suất</p>
+  <span class="badge">📚 Đồ dùng dạy học số</span>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab(event,'khaip')">📖 Khái niệm</button>
+  <button class="tab-btn" onclick="switchTab(event,'congthuc')">🧮 Công thức</button>
+  <button class="tab-btn" onclick="switchTab(event,'thucnghiem')">🔬 Thí nghiệm</button>
+  <button class="tab-btn" onclick="switchTab(event,'lienhe')">🌍 Áp suất trong đời sống</button>
+  <button class="tab-btn" onclick="switchTab(event,'quiz')">📝 Kiểm tra</button>
+</div>
+
+<!-- ========== KHÁI NIỆM ========== -->
+<div class="tab-content active" id="khaip">
+  <div class="simulation">
+    <div class="canvas-box">
+      <h2>🔍 Áp lực tác dụng lên mặt sàn</h2>
+      <div class="scene" id="scene-1" style="background:linear-gradient(180deg,#e3f2fd 0%,#bbdefb 70%,#bcaaa4 100%);">
+        <div class="ground"></div>
+        <!-- Khối hộp -->
+        <div class="block wood" id="block-1" style="left:50%;transform:translateX(-50%);width:120px;height:100px;bottom:8px;">
+          <div class="block-label">Khối gỗ</div>
+        </div>
+        <!-- Mũi tên áp lực -->
+        <div id="arrow-1" style="position:absolute;bottom:108px;left:50%;transform:translateX(-50%);font-size:28px;color:var(--accent);font-weight:bold;">⬇️</div>
+        <div style="position:absolute;top:15px;left:15px;background:rgba(255,255,255,0.95);padding:10px 15px;border-radius:10px;font-size:13px;">
+          <strong>Áp lực (F):</strong> lực ép có phương vuông góc với mặt bị ép
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn play" onclick="toggleConcept()">▶️ Xem minh họa</button>
+        <button class="ctrl-btn reset" onclick="resetConcept()">🔄 Đặt lại</button>
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="info-card">
+        <h3>📌 Định nghĩa</h3>
+        <p style="font-size:14px;">
+          <strong>Áp lực</strong> là lực ép có phương vuông góc với mặt bị ép.
+        </p>
+        <p style="font-size:14px;margin-top:10px;">
+          <strong>Áp suất</strong> là độ lớn của áp lực trên một đơn vị diện tích bị ép.
+        </p>
+      </div>
+      <div class="info-card orange">
+        <h3>💡 Ví dụ thực tế</h3>
+        <ul>
+          <li>Đóng đinh vào gỗ</li>
+          <li>Bánh xe tác dụng lên mặt đường</li>
+          <li>Người đứng trên sàn nhà</li>
+          <li>Dao cắt vật liệu</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="compare">
+    <h2>🔬 Yếu tố ảnh hưởng đến áp suất</h2>
+    <table>
+      <tr><th>Đại lượng</th><th>Ký hiệu</th><th>Đơn vị</th><th>Ảnh hưởng</th></tr>
+      <tr><td>Áp lực</td><td>F</td><td>Newton (N)</td><td>Tăng F → tăng áp suất</td></tr>
+      <tr><td>Diện tích bị ép</td><td>S</td><td>mét vuông (m²)</td><td>Tăng S → giảm áp suất</td></tr>
+      <tr><td>Áp suất</td><td>p</td><td>Pascal (Pa) = N/m²</td><td>Kết quả của F và S</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ========== CÔNG THỨC ========== -->
+<div class="tab-content" id="congthuc">
+  <div class="simulation">
+    <div class="canvas-box">
+      <h2>🧮 Máy tính áp suất tương tác</h2>
+      <div class="scene" id="scene-2" style="background:linear-gradient(180deg,#e3f2fd 0%,#bbdefb 70%,#bcaaa4 100%);height:380px;">
+        <div class="ground"></div>
+        <!-- Khối hộp co giãn theo S -->
+        <div class="block" id="block-2" style="left:50%;transform:translateX(-50%);bottom:8px;background:linear-gradient(135deg,#42a5f5,#1565c0);">
+          <div class="block-label" id="block-label-2">S = 1.0 m²</div>
+        </div>
+        <!-- Mũi tên áp lực -->
+        <div id="arrow-2" style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:26px;color:var(--accent);font-weight:bold;">⬇️</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:15px;">
+        <div class="slider-group">
+          <label>Áp lực F <span id="val-f">500 N</span></label>
+          <input type="range" id="inp-f" min="100" max="2000" step="50" value="500" oninput="updatePressure()">
+        </div>
+        <div class="slider-group">
+          <label>Diện tích S <span id="val-s">1.0 m²</span></label>
+          <input type="range" id="inp-s" min="0.1" max="5" step="0.1" value="1" oninput="updatePressure()">
+        </div>
+      </div>
+
+      <div class="result-box" style="margin-top:15px;">
+        <div class="label">Áp suất tác dụng lên mặt sàn</div>
+        <div class="value" id="result-p">500</div>
+        <div class="unit">Pascal (Pa = N/m²)</div>
+      </div>
+      <p class="hint-text">💡 Kéo thanh trượt để thấy áp suất thay đổi</p>
+    </div>
+
+    <div class="side-panel">
+      <div class="info-card">
+        <h3>📐 Công thức</h3>
+        <div class="formula-big">p = F / S</div>
+        <ul style="margin-top:15px;">
+          <li><strong>p</strong>: áp suất (Pa)</li>
+          <li><strong>F</strong>: áp lực (N)</li>
+          <li><strong>S</strong>: diện tích bị ép (m²)</li>
+        </ul>
+      </div>
+      <div class="info-card orange">
+        <h3>⚙️ Đơn vị</h3>
+        <ul>
+          <li>1 Pa = 1 N/m²</li>
+          <li>1 kPa = 1000 Pa</li>
+          <li>1 atm ≈ 101325 Pa</li>
+          <li>1 bar = 100000 Pa</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="compare">
+    <h2>📝 Ví dụ minh họa</h2>
+    <div style="padding:20px;background:#f5f9ff;border-radius:12px;margin-top:15px;font-size:14px;line-height:1.9;">
+      <p><strong>Bài toán:</strong> Một người nặng 60kg đứng bằng 2 chân, diện tích mỗi bàn chân là 0.015 m². Tính áp suất người đó tác dụng lên mặt sàn?</p>
+      <p style="margin-top:10px;"><strong>Giải:</strong></p>
+      <p>• Trọng lượng: F = P = 10.m = 10 × 60 = 600 N</p>
+      <p>• Diện tích tiếp xúc: S = 2 × 0.015 = 0.03 m²</p>
+      <p>• Áp suất: p = F/S = 600/0.03 = <strong style="color:var(--accent);">20 000 Pa = 20 kPa</strong></p>
+    </div>
+  </div>
+</div>
+
+<!-- ========== THÍ NGHIỆM ========== -->
+<div class="tab-content" id="thucnghiem">
+  <div class="simulation">
+    <div class="canvas-box">
+      <h2>🔬 Thí nghiệm: Cùng áp lực, khác diện tích</h2>
+      <div class="scene" id="scene-3" style="background:linear-gradient(180deg,#e3f2fd 0%,#bbdefb 70%,#bcaaa4 100%);height:420px;">
+        <div class="ground"></div>
+        <!-- Hai khối chữ nhật: nằm ngang (S lớn) và đứng (S nhỏ) -->
+        <div class="block wood" id="exp-block-1" style="left:25%;transform:translateX(-50%);width:180px;height:60px;bottom:8px;">
+          <div class="block-label">Nằm ngang<br>S = lớn</div>
+        </div>
+        <div class="block wood" id="exp-block-2" style="right:25%;transform:translateX(50%);width:60px;height:180px;bottom:8px;">
+          <div class="block-label">Dựng đứng<br>S = nhỏ</div>
+        </div>
+        <div style="position:absolute;top:15px;left:15px;background:rgba(255,255,255,0.95);padding:10px 15px;border-radius:10px;font-size:13px;max-width:280px;">
+          <strong>Quan sát:</strong> Cùng một vật, cùng trọng lượng nhưng đặt theo các tư thế khác nhau sẽ gây áp suất khác nhau lên mặt sàn.
+        </div>
+        <div id="exp-note" style="position:absolute;bottom:15px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.95);padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;color:var(--primary-dark);"></div>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn play" onclick="runExperiment()">▶️ Chạy thí nghiệm</button>
+        <button class="ctrl-btn reset" onclick="resetExperiment()">🔄 Đặt lại</button>
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="info-card">
+        <h3>🎯 Mục đích</h3>
+        <ul>
+          <li>Hiểu rõ vai trò của diện tích bị ép</li>
+          <li>Chứng minh: cùng F, S nhỏ → p lớn</li>
+          <li>Giải thích ứng dụng thực tế</li>
+        </ul>
+      </div>
+      <div class="info-card green">
+        <h3>📊 Kết luận</h3>
+        <ul>
+          <li>F không đổi, S càng nhỏ → p càng lớn</li>
+          <li>Dùng mũi nhọn để tăng áp suất</li>
+          <li>Dùng bản rộng để giảm áp suất</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="compare">
+    <h2>💡 Ứng dụng thực tế</h2>
+    <table>
+      <tr><th>Trường hợp</th><th>Mục đích</th><th>Cách làm</th></tr>
+      <tr><td>Mũi đinh nhọn</td><td>Tăng áp suất</td><td>Giảm S (mũi nhọn)</td></tr>
+      <tr><td>Bản trượt tuyết</td><td>Giảm áp suất</td><td>Tăng S (bản rộng)</td></tr>
+      <tr><td>Bánh xích xe tăng</td><td>Giảm áp suất</td><td>Diện tích tiếp xúc lớn</td></tr>
+      <tr><td>Dao cắt</td><td>Tăng áp suất</td><td>Lưỡi mỏng, sắc</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ========== ĐỜI SỐNG ========== -->
+<div class="tab-content" id="lienhe">
+  <div class="compare" style="margin-top:0;">
+    <h2>🌍 Áp suất trong đời sống và kỹ thuật</h2>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px;padding:10px 0;">
+      <div style="background:linear-gradient(135deg,#e3f2fd,#bbdefb);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">🔪</div>
+        <h3 style="color:var(--primary-dark);margin:10px 0;">Dao, kéo</h3>
+        <p style="font-size:13px;">Lưỡi mỏng, sắc → diện tích tiếp xúc nhỏ → áp suất lớn → cắt dễ dàng</p>
+      </div>
+      <div style="background:linear-gradient(135deg,#fff8e1,#ffecb3);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">🏂</div>
+        <h3 style="color:var(--accent);margin:10px 0;">Ván trượt tuyết</h3>
+        <p style="font-size:13px;">Bản rộng → tăng diện tích → giảm áp suất → không bị lún tuyết</p>
+      </div>
+      <div style="background:linear-gradient(135deg,#e8f5e9,#c8e6c9);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">🚜</div>
+        <h3 style="color:var(--success);margin:10px 0;">Xe tăng</h3>
+        <p style="font-size:13px;">Bánh xích rộng → giảm áp suất → không lún đất mềm</p>
+      </div>
+      <div style="background:linear-gradient(135deg,#fce4ec,#f8bbd0);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">📌</div>
+        <h3 style="color:#c2185b;margin:10px 0;">Đinh, kim</h3>
+        <p style="font-size:13px;">Mũi nhọn → áp suất cực lớn → xuyên qua vật dễ dàng</p>
+      </div>
+      <div style="background:linear-gradient(135deg,#e0f7fa,#b2ebf2);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">👟</div>
+        <h3 style="color:#00838f;margin:10px 0;">Giày đế rộng</h3>
+        <p style="font-size:13px;">Giúp đi lại trên cát mềm, tuyết mà không bị lún</p>
+      </div>
+      <div style="background:linear-gradient(135deg,#ede7f6,#d1c4e9);padding:20px;border-radius:15px;text-align:center;">
+        <div style="font-size:40px;">💧</div>
+        <h3 style="color:#4527a0;margin:10px 0;">Áp suất chất lỏng</h3>
+        <p style="font-size:13px;">Càng xuống sâu, áp suất càng lớn: p = d.h</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== QUIZ ========== -->
+<div class="tab-content" id="quiz">
+  <div class="quiz-box">
+    <h2>📝 Kiểm tra kiến thức</h2>
+
+    <div class="question">
+      <p>1. Áp lực là gì?</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,false)">A. Lực đẩy vật</div>
+        <div class="option" onclick="checkAnswer(this,true)">B. Lực ép có phương vuông góc với mặt bị ép</div>
+        <div class="option" onclick="checkAnswer(this,false)">C. Lực kéo vật</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. Trọng lực của vật</div>
+      </div>
+    </div>
+
+    <div class="question">
+      <p>2. Công thức tính áp suất là:</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,false)">A. p = F × S</div>
+        <div class="option" onclick="checkAnswer(this,true)">B. p = F / S</div>
+        <div class="option" onclick="checkAnswer(this,false)">C. p = S / F</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. p = F + S</div>
+      </div>
+    </div>
+
+    <div class="question">
+      <p>3. Đơn vị của áp suất là:</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,false)">A. Newton (N)</div>
+        <div class="option" onclick="checkAnswer(this,false)">B. mét vuông (m²)</div>
+        <div class="option" onclick="checkAnswer(this,true)">C. Pascal (Pa)</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. Joule (J)</div>
+      </div>
+    </div>
+
+    <div class="question">
+      <p>4. Khi diện tích bị ép tăng (F không đổi) thì áp suất:</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,false)">A. Tăng</div>
+        <div class="option" onclick="checkAnswer(this,true)">B. Giảm</div>
+        <div class="option" onclick="checkAnswer(this,false)">C. Không đổi</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. Tăng gấp đôi</div>
+      </div>
+    </div>
+
+    <div class="question">
+      <p>5. Tại sao lưỡi dao lại mài mỏng?</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,true)">A. Để giảm diện tích → tăng áp suất → cắt dễ</div>
+        <div class="option" onclick="checkAnswer(this,false)">B. Để tăng khối lượng</div>
+        <div class="option" onclick="checkAnswer(this,false)">C. Để giảm áp suất</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. Để tăng diện tích</div>
+      </div>
+    </div>
+
+    <div class="question">
+      <p>6. Một vật có F = 200 N, S = 0.5 m². Áp suất là bao nhiêu?</p>
+      <div class="options">
+        <div class="option" onclick="checkAnswer(this,false)">A. 100 Pa</div>
+        <div class="option" onclick="checkAnswer(this,true)">B. 400 Pa</div>
+        <div class="option" onclick="checkAnswer(this,false)">C. 200 Pa</div>
+        <div class="option" onclick="checkAnswer(this,false)">D. 50 Pa</div>
+      </div>
+    </div>
+
+    <div style="text-align:center;margin-top:20px;">
+      <div id="score" style="font-size:18px;font-weight:bold;color:var(--primary-dark);margin-bottom:15px;"></div>
+      <button class="ctrl-btn play" onclick="resetQuiz()" style="margin:0 auto;">🔄 Làm lại</button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <p>🌊 Mô phỏng Áp suất — Vật lý 8</p>
+  <p style="margin-top:5px;font-size:11px;opacity:0.7;">Đồ dùng dạy học số tương tác</p>
+</footer>
+
+<script>
+  // ===== CHUYỂN TAB =====
+  function switchTab(evt, tabName) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById(tabName).classList.add('active');
+    evt.currentTarget.classList.add('active');
+  }
+
+  // ===== TAB 1: MINH HỌA ÁP LỰC =====
+  let conceptAnim = null;
+  function toggleConcept() {
+    const arrow = document.getElementById('arrow-1');
+    const block = document.getElementById('block-1');
+    if (conceptAnim) {
+      clearInterval(conceptAnim);
+      conceptAnim = null;
+    }
+    let t = 0;
+    conceptAnim = setInterval(() => {
+      t++;
+      const y = Math.abs(Math.sin(t/10)) * 30;
+      arrow.style.transform = `translateX(-50%) translateY(${-y}px)`;
+      arrow.style.opacity = 0.5 + 0.5*Math.sin(t/10);
+      if (t > 100) { clearInterval(conceptAnim); conceptAnim = null; }
+    }, 50);
+  }
+  function resetConcept() {
+    if (conceptAnim) clearInterval(conceptAnim);
+    conceptAnim = null;
+    document.getElementById('arrow-1').style.transform = 'translateX(-50%)';
+    document.getElementById('arrow-1').style.opacity = 1;
+  }
+
+  // ===== TAB 2: MÁY TÍNH ÁP SUẤT =====
+  function updatePressure() {
+    const F = parseFloat(document.getElementById('inp-f').value);
+    const S = parseFloat(document.getElementById('inp-s').value);
+    const p = F / S;
+
+    document.getElementById('val-f').textContent = F + ' N';
+    document.getElementById('val-s').textContent = S.toFixed(1) + ' m²';
+    document.getElementById('result-p').textContent = p.toLocaleString('vi-VN', {maximumFractionDigits: 1});
+
+    // Cập nhật kích thước khối minh họa
+    const block = document.getElementById('block-2');
+    const w = 40 + S * 40;
+    const h = 30 + (F / 2000) * 180;
+    block.style.width = w + 'px';
+    block.style.height = h + 'px';
+    block.style.bottom = '8px';
+    document.getElementById('block-label-2').textContent = 'S = ' + S.toFixed(1) + ' m²';
+
+    // Mũi tên áp lực ngay trên khối
+    const arrow = document.getElementById('arrow-2');
+    arrow.style.bottom = (8 + h + 5) + 'px';
+    arrow.style.fontSize = (18 + (F/2000)*16) + 'px';
+  }
+
+  // ===== TAB 3: THÍ NGHIỆM =====
+  function runExperiment() {
+    const note = document.getElementById('exp-note');
+    const steps = [
+      { t: '⏳ Đặt vật nằm ngang (S lớn) → áp suất nhỏ...', color: '#1565c0' },
+      { t: '⏳ Đặt vật dựng đứng (S nhỏ) → áp suất lớn...', color: '#ff6f00' },
+      { t: '✅ Kết luận: Cùng F, S nhỏ → p lớn!', color: '#2e7d32' }
+    ];
+    let i = 0;
+    note.style.color = steps[0].color;
+    note.textContent = steps[0].t;
+    const iv = setInterval(() => {
+      i++;
+      if (i >= steps.length) {
+        clearInterval(iv);
+        return;
+      }
+      note.textContent = steps[i].t;
+      note.style.color = steps[i].color;
+    }, 1500);
+  }
+  function resetExperiment() {
+    document.getElementById('exp-note').textContent = '';
+  }
+
+  // ===== QUIZ =====
+  let correctCount = 0;
+  let answered = 0;
+  function checkAnswer(el, isCorrect) {
+    if (el.parentElement.dataset.done) return;
+    if (isCorrect) {
+      el.classList.add('correct');
+      correctCount++;
+    } else {
+      el.classList.add('wrong');
+      // Hiện đáp án đúng
+      const correct = el.parentElement.querySelector('.option[onclick*="true"]');
+      if (correct) correct.classList.add('correct');
+    }
+    el.parentElement.dataset.done = '1';
+    answered++;
+    if (answered === document.querySelectorAll('.question').length) {
+      document.getElementById('score').textContent =
+        `🎯 Kết quả: ${correctCount}/${document.querySelectorAll('.question').length} câu đúng`;
+    }
+  }
+  function resetQuiz() {
+    correctCount = 0;
+    answered = 0;
+    document.querySelectorAll('.option').forEach(o => {
+      o.classList.remove('correct','wrong');
+      delete o.parentElement.dataset.done;
+    });
+    document.getElementById('score').textContent = '';
+  }
+
+  // Khởi tạo khi load
+  updatePressure();
+</script>
+
+</body>
+</html>
